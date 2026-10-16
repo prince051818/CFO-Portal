@@ -60,6 +60,18 @@ app.get('/api/health', (_req, res) => {
 const clientDist = path.join(process.cwd(), 'dist');
 app.use(express.static(clientDist));
 
+app.get('*', (req, res, next) => {
+  if (req.path.startsWith('/api')) {
+    return next();
+  }
+  const indexPath = path.join(clientDist, 'index.html');
+  if (require('fs').existsSync(indexPath)) {
+    res.sendFile(indexPath);
+  } else {
+    res.send('UpVolt CFO Portal API is running on port 5000. Start Vite dev server on port 3000 (npm run dev:client) for development.');
+  }
+});
+
 // Global Error Handler
 app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error('[SERVER ERROR]:', err);
