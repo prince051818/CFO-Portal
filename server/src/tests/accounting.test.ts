@@ -33,12 +33,14 @@ describe('UpVolt Double-Entry Accounting Core Tests', () => {
     expect(tb.totalDebitsPaise).toBe(tb.totalCreditsPaise);
   });
 
+  const testBillNumber = 'TEST-BILL-' + Date.now();
+
   it('Recognizes Bill liability and expense without deducting bank cash prematurely', () => {
     const initialBank = db.prepare('SELECT current_balance_paise FROM bank_accounts WHERE id = ?').get('bnk-hdfc-1') as any;
     
     // Create new bill for testing
     const bill = BillsService.createBill({
-      billNumber: 'TEST-BILL-901',
+      billNumber: testBillNumber,
       supplierName: 'Mouser Electronics India',
       billDate: '2026-10-14',
       dueDate: '2026-10-28',
@@ -64,8 +66,8 @@ describe('UpVolt Double-Entry Accounting Core Tests', () => {
   });
 
   it('Settles bill via payment without double-counting expense', () => {
-    // Settle the TEST-BILL-901 bill
-    const billBefore = db.prepare('SELECT * FROM bills_and_expenses WHERE bill_number = ?').get('TEST-BILL-901') as any;
+    // Settle the dynamic bill
+    const billBefore = db.prepare('SELECT * FROM bills_and_expenses WHERE bill_number = ?').get(testBillNumber) as any;
     const bankBefore = db.prepare('SELECT current_balance_paise FROM bank_accounts WHERE id = ?').get('bnk-hdfc-1') as any;
 
     const payment = PaymentsService.createPayment({
