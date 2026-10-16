@@ -24,8 +24,19 @@ export const db = new DatabaseSync(dbPath);
 db.exec('PRAGMA foreign_keys = ON;');
 
 export function initDatabase(): void {
-  const schemaPath = path.join(__dirname, 'schema.sql');
-  const schemaSql = fs.readFileSync(schemaPath, 'utf-8');
+  const schemaCandidates = [
+    path.join(__dirname, 'schema.sql'),
+    path.join(__dirname, '..', 'src', 'db', 'schema.sql'),
+    path.join(process.cwd(), 'server', 'src', 'db', 'schema.sql'),
+    path.join(process.cwd(), 'server', 'dist', 'db', 'schema.sql')
+  ];
+
+  const foundPath = schemaCandidates.find(p => fs.existsSync(p));
+  if (!foundPath) {
+    throw new Error(`schema.sql not found in candidate paths: ${schemaCandidates.join(', ')}`);
+  }
+
+  const schemaSql = fs.readFileSync(foundPath, 'utf-8');
   db.exec(schemaSql);
 }
 

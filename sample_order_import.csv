@@ -1,0 +1,6 @@
+Order ID,Order Date,Customer Name,Customer Email,Delivery Status,Payment Status,Gross Sales,Discount,Tax,Net Sales,Cost of Goods Sold
+UPV-ORD-9101,2026-10-12,Aditya K (RVCE Robotics Club),aditya@rvce.edu.in,DELIVERED,PAID,5200.00,200.00,762.71,5000.00,2650.00
+UPV-ORD-9102,2026-10-13,Sneha Rao (BMSCE IoT Lab),sneha@bmsce.ac.in,DELIVERED,PAID,3150.00,150.00,457.63,3000.00,1580.00
+UPV-ORD-9103,2026-10-14,Manish Kumar (IIT Dharwad),manish@iitdh.ac.in,DELIVERED,PAID,8900.00,400.00,1296.61,8500.00,4420.00
+UPV-ORD-9104,2026-10-15,Divya N (PES University Embedded Lab),divya@pes.edu,DELIVERED,UNPAID,12500.00,500.00,1830.51,12000.00,6100.00
+UPV-ORD-9105,2026-10-16,Nikhil Verma (NIT Surathkal),nikhil@nitk.edu.in,DELIVERED,PAID,2400.00,0.00,366.10,2400.00,1250.00
