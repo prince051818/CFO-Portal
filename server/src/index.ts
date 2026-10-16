@@ -17,6 +17,7 @@ import budgetsRoutes from './routes/budgets.routes';
 import auditRoutes from './routes/audit.routes';
 import settingsRoutes from './routes/settings.routes';
 import attachmentsRoutes from './routes/attachments.routes';
+import databaseRoutes from './routes/database.routes';
 
 dotenv.config();
 
@@ -45,6 +46,7 @@ app.use('/api/budgets', budgetsRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/attachments', attachmentsRoutes);
+app.use('/api/database', databaseRoutes);
 
 // Health check endpoint
 app.get('/api/health', (_req, res) => {
