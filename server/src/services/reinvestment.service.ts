@@ -43,7 +43,7 @@ export class ReinvestmentService {
         p.created_at as createdAt
       FROM reinvestment_projects p
       ORDER BY p.target_date ASC
-    `).all() as ReinvestmentProject[];
+    `).all() as unknown as ReinvestmentProject[];
 
     return rows;
   }

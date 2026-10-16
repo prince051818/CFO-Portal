@@ -368,7 +368,7 @@ export class PaymentsService {
       WHERE ${whereClause}
       ORDER BY p.payment_date DESC, p.created_at DESC
       LIMIT ? OFFSET ?
-    `).all(...queryParams, limit, offset) as Payment[];
+    `).all(...queryParams, limit, offset) as unknown as Payment[];
 
     return {
       payments: rows,

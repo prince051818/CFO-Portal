@@ -112,10 +112,10 @@ export class BillsService {
 
       for (const split of input.splits) {
         // Resolve account ID from category if not explicitly provided
-        let targetAccountId = split.accountId;
+        let targetAccountId: string = split.accountId || '';
         if (!targetAccountId) {
           const cat = db.prepare('SELECT default_account_id FROM expense_categories WHERE id = ?').get(split.categoryId) as any;
-          targetAccountId = cat?.default_account_id || 'acc-6100'; // fallback to Misc Expense
+          targetAccountId = (cat?.default_account_id as string) || 'acc-6100'; // fallback to Misc Expense
         }
 
         const splitId = 'split-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7);
@@ -320,7 +320,7 @@ export class BillsService {
       FROM expense_splits s
       JOIN expense_categories c ON s.category_id = c.id
       WHERE s.bill_id = ?
-    `).all(billId) as ExpenseSplit[];
+    `).all(billId) as unknown as ExpenseSplit[];
 
     const attachCount = db.prepare(`
       SELECT COUNT(*) as count FROM attachments WHERE entity_type = 'BILL' AND entity_id = ?

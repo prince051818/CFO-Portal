@@ -20,7 +20,7 @@ if (!fs.existsSync(uploadDir)) {
 
 export const db = new DatabaseSync(dbPath);
 
-// Enforce foreign key constraints and WAL mode for reliability
+// Enforce foreign key constraints
 db.exec('PRAGMA foreign_keys = ON;');
 
 export function initDatabase(): void {
@@ -29,19 +29,32 @@ export function initDatabase(): void {
   db.exec(schemaSql);
 }
 
+let transactionDepth = 0;
+
 /**
  * Executes a function inside an immediate SQLite database transaction.
- * Automatically rolls back on error.
+ * Supports re-entrant/nested calls seamlessly.
  */
 export function runInTransaction<T>(action: () => T): T {
+  if (transactionDepth > 0) {
+    return action();
+  }
+
+  transactionDepth++;
   db.exec('BEGIN IMMEDIATE;');
   try {
     const result = action();
     db.exec('COMMIT;');
     return result;
   } catch (err) {
-    db.exec('ROLLBACK;');
+    try {
+      db.exec('ROLLBACK;');
+    } catch {
+      // ignore rollback errors if already rolled back
+    }
     throw err;
+  } finally {
+    transactionDepth = Math.max(0, transactionDepth - 1);
   }
 }
 

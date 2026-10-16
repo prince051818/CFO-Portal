@@ -83,7 +83,7 @@ export class AuditService {
       WHERE ${whereClause}
       ORDER BY timestamp DESC
       LIMIT ? OFFSET ?
-    `).all(...queryParams, limit, offset) as AuditLog[];
+    `).all(...queryParams, limit, offset) as unknown as AuditLog[];
 
     return {
       logs: rows,
