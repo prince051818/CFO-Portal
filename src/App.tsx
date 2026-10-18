@@ -12,6 +12,7 @@ import { BudgetsPage } from './pages/BudgetsPage';
 import { PayablesReceivablesPage } from './pages/PayablesReceivablesPage';
 import { CategoriesPage } from './pages/CategoriesPage';
 import { AuditLogPage } from './pages/AuditLogPage';
+import { DatabasePage } from './pages/DatabasePage';
 import { SettingsPage } from './pages/SettingsPage';
 
 export const App: React.FC = () => {
@@ -39,6 +40,7 @@ export const App: React.FC = () => {
       {activeTab === 'payables-receivables' && <PayablesReceivablesPage />}
       {activeTab === 'categories' && <CategoriesPage />}
       {activeTab === 'audit' && <AuditLogPage />}
+      {activeTab === 'database' && <DatabasePage />}
       {activeTab === 'settings' && <SettingsPage />}
     </AppShell>
   );

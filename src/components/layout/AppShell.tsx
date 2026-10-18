@@ -17,7 +17,8 @@ import {
   X, 
   UserCheck, 
   Calendar,
-  Layers
+  Layers,
+  Database
 } from 'lucide-react';
 import { UserRole } from '../../types';
 import { getActiveRole, setActiveRole } from '../../api/client';
@@ -63,6 +64,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     { id: 'payables-receivables', label: 'Payables & Receivables', icon: ArrowLeftRight },
     { id: 'categories', label: 'Expense Categories', icon: Layers },
     { id: 'audit', label: 'Audit Trail', icon: ShieldAlert },
+    { id: 'database', label: 'Database & Storage', icon: Database },
     { id: 'settings', label: 'Settings & Tax', icon: SettingsIcon },
   ];
 
