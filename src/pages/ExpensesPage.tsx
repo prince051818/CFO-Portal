@@ -6,6 +6,7 @@ import {
   Filter, 
   Download, 
   Eye, 
+  Edit3,
   RotateCcw, 
   CheckCircle, 
   Clock, 
@@ -26,6 +27,7 @@ export const ExpensesPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [search, setSearch] = useState('');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [billToEdit, setBillToEdit] = useState<BillAndExpense | null>(null);
   const [selectedBill, setSelectedBill] = useState<BillAndExpense | null>(null);
 
   // Settlement payment modal state
@@ -204,7 +206,10 @@ export const ExpensesPage: React.FC = () => {
 
           {canMutate && (
             <button
-              onClick={() => setIsCreateModalOpen(true)}
+              onClick={() => {
+                setBillToEdit(null);
+                setIsCreateModalOpen(true);
+              }}
               className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-lg shadow-sm transition"
             >
               <Plus className="w-4 h-4" />
@@ -251,8 +256,8 @@ export const ExpensesPage: React.FC = () => {
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[11px]">
                 <th className="py-3.5 px-4">Bill #</th>
-                <th className="py-3.5 px-4">Supplier / Payee</th>
-                <th className="py-3.5 px-4">Bill Date</th>
+                <th className="py-3.5 px-4">Supplier / Payee & Mention</th>
+                <th className="py-3.5 px-4">Expense Date</th>
                 <th className="py-3.5 px-4">Due Date</th>
                 <th className="py-3.5 px-4 text-right">Total Amount</th>
                 <th className="py-3.5 px-4 text-right">Paid Amount</th>
@@ -278,10 +283,18 @@ export const ExpensesPage: React.FC = () => {
                     <td className="py-3 px-4 font-mono font-semibold text-sky-700">
                       {bill.billNumber}
                     </td>
-                    <td className="py-3 px-4 font-bold text-slate-900">
-                      {bill.supplierName}
+                    <td className="py-3 px-4">
+                      <div className="font-bold text-slate-900">{bill.supplierName}</div>
+                      {bill.notes ? (
+                        <div className="text-[11px] text-slate-500 truncate max-w-xs flex items-center gap-1.5 mt-0.5" title={bill.notes}>
+                          <span className="px-1.5 py-0.2 rounded bg-sky-50 text-sky-700 font-semibold text-[9px] uppercase border border-sky-200 flex-shrink-0">
+                            Mention
+                          </span>
+                          <span className="truncate text-slate-600">{bill.notes}</span>
+                        </div>
+                      ) : null}
                     </td>
-                    <td className="py-3 px-4 text-slate-500">
+                    <td className="py-3 px-4 text-slate-600 font-medium">
                       {formatDate(bill.billDate)}
                     </td>
                     <td className="py-3 px-4 text-slate-500">
@@ -312,14 +325,26 @@ export const ExpensesPage: React.FC = () => {
                         {bill.approvalStatus}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-right">
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
                       <button
                         onClick={() => openBillDetail(bill.id)}
-                        className="p-1 text-slate-500 hover:text-sky-600 hover:bg-slate-100 rounded"
+                        className="p-1 text-slate-500 hover:text-sky-600 hover:bg-slate-100 rounded inline-flex items-center"
                         title="View Detail & Settlements"
                       >
                         <Eye className="w-4 h-4" />
                       </button>
+                      {canMutate && !bill.isReversed && (
+                        <button
+                          onClick={() => {
+                            setBillToEdit(bill);
+                            setIsCreateModalOpen(true);
+                          }}
+                          className="p-1 text-slate-500 hover:text-sky-600 hover:bg-slate-100 rounded ml-1.5 inline-flex items-center"
+                          title="Edit Expense Mention, Date & Details"
+                        >
+                          <Edit3 className="w-4 h-4" />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -336,7 +361,7 @@ export const ExpensesPage: React.FC = () => {
             <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
               <div>
                 <h2 className="text-base font-bold">{selectedBill.billNumber} — {selectedBill.supplierName}</h2>
-                <p className="text-xs text-slate-400">Bill Date: {formatDate(selectedBill.billDate)} • Due: {formatDate(selectedBill.dueDate)}</p>
+                <p className="text-xs text-slate-400">Expense Date: {formatDate(selectedBill.billDate)} • Due: {formatDate(selectedBill.dueDate)}</p>
               </div>
               <button onClick={() => setSelectedBill(null)} className="p-1 rounded text-slate-400 hover:text-white">
                 <X className="w-5 h-5" />
@@ -360,6 +385,17 @@ export const ExpensesPage: React.FC = () => {
                     {formatINR(selectedBill.totalPaise - selectedBill.paidPaise)}
                   </span>
                 </div>
+              </div>
+
+              {/* Expense Mention / Notes Card */}
+              <div className="p-3 bg-sky-50/50 rounded-xl border border-sky-100">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[11px] font-bold text-sky-950 uppercase tracking-wide">Expense Mention / Notes</span>
+                  <span className="text-[10px] text-sky-600 font-medium">Expense Date: {formatDate(selectedBill.billDate)}</span>
+                </div>
+                <p className="text-xs text-slate-800 whitespace-pre-wrap leading-relaxed">
+                  {selectedBill.notes || 'No mention or notes recorded for this expense.'}
+                </p>
               </div>
 
               {selectedBill.isReversed && (
@@ -435,7 +471,7 @@ export const ExpensesPage: React.FC = () => {
 
               {/* Actions Footer */}
               <div className="flex items-center justify-between pt-4 border-t border-slate-200">
-                <div>
+                <div className="flex items-center gap-2">
                   {canReverse && !selectedBill.isReversed && selectedBill.paidPaise === 0 && (
                     <button
                       onClick={() => setIsReverseModalOpen(true)}
@@ -443,6 +479,18 @@ export const ExpensesPage: React.FC = () => {
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>Reverse Bill</span>
+                    </button>
+                  )}
+                  {canMutate && !selectedBill.isReversed && (
+                    <button
+                      onClick={() => {
+                        setBillToEdit(selectedBill);
+                        setIsCreateModalOpen(true);
+                      }}
+                      className="flex items-center gap-1.5 px-3 py-2 bg-sky-50 hover:bg-sky-100 text-sky-700 rounded-lg font-bold border border-sky-200 transition"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>Edit Mention & Date</span>
                     </button>
                   )}
                 </div>
@@ -595,11 +643,20 @@ export const ExpensesPage: React.FC = () => {
         </div>
       )}
 
-      {/* Expense Creation Modal */}
+      {/* Expense Creation & Edit Modal */}
       <ExpenseFormModal
         isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
-        onSuccess={() => fetchBills()}
+        billToEdit={billToEdit}
+        onClose={() => {
+          setIsCreateModalOpen(false);
+          setBillToEdit(null);
+        }}
+        onSuccess={() => {
+          fetchBills();
+          if (selectedBill) {
+            openBillDetail(selectedBill.id);
+          }
+        }}
       />
     </div>
   );

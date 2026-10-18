@@ -70,6 +70,19 @@ router.post('/', preventReadOnlyMutations, (req: AuthenticatedRequest, res: Resp
   }
 });
 
+// Update existing bill (Finance staff, Founder, CFO)
+router.put('/:id', preventReadOnlyMutations, (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const bill = BillsService.updateBill(String(req.params.id), {
+      ...req.body,
+      updatedBy: req.user?.id || 'system'
+    });
+    res.json(bill);
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 // Approve bill (CFO or Founder only)
 router.post('/:id/approve', requireRole(['CFO_ADMIN', 'FOUNDER_MANAGEMENT']), (req: AuthenticatedRequest, res: Response) => {
   try {

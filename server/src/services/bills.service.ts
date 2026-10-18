@@ -25,6 +25,19 @@ export interface CreateBillInput {
   splits: CreateSplitInput[];
 }
 
+export interface UpdateBillInput {
+  supplierName?: string;
+  billNumber?: string;
+  billDate?: string;
+  dueDate?: string;
+  currency?: string;
+  notes?: string;
+  isRecurring?: boolean;
+  recurringFrequency?: 'MONTHLY' | 'QUARTERLY' | 'YEARLY';
+  updatedBy: string;
+  splits?: CreateSplitInput[];
+}
+
 export class BillsService {
   /**
    * Generates a sequential bill number
@@ -180,6 +193,200 @@ export class BillsService {
         'FINANCE_STAFF',
         billId,
         JSON.stringify({ billNumber, supplier: input.supplierName, totalPaise, splitsCount: input.splits.length })
+      );
+
+      return this.getBillById(billId)!;
+    });
+  }
+
+  /**
+   * Updates an existing bill's details, mention/notes, expense date, or line splits
+   */
+  public static updateBill(billId: string, input: UpdateBillInput): BillAndExpense {
+    return runInTransaction(() => {
+      const bill = db.prepare('SELECT * FROM bills_and_expenses WHERE id = ?').get(billId) as any;
+      if (!bill) throw new Error(`Bill ${billId} not found.`);
+      if (bill.is_reversed) throw new Error('Cannot edit a reversed bill.');
+
+      const supplierName = input.supplierName?.trim() || bill.supplier_name;
+      const billNumber = input.billNumber?.trim() || bill.bill_number;
+      const billDate = input.billDate || bill.bill_date;
+      const dueDate = input.dueDate || bill.due_date;
+      const notes = input.notes !== undefined ? input.notes : bill.notes;
+      const isRecurring = input.isRecurring !== undefined ? (input.isRecurring ? 1 : 0) : bill.is_recurring;
+      const recurringFrequency = input.recurringFrequency !== undefined ? input.recurringFrequency : bill.recurring_frequency;
+      const now = new Date().toISOString().replace('T', ' ').substring(0, 19);
+
+      let subtotalPaise = bill.subtotal_paise;
+      let taxPaise = bill.tax_paise;
+      let totalPaise = bill.total_paise;
+
+      // If splits are provided, recalculate amounts and update expense splits & journal lines
+      if (input.splits && input.splits.length > 0) {
+        subtotalPaise = input.splits.reduce((sum, s) => sum + s.amountPaise, 0);
+        taxPaise = input.splits.reduce((sum, s) => sum + (s.taxPaise || 0), 0);
+        totalPaise = subtotalPaise + taxPaise;
+
+        if (totalPaise <= 0) {
+          throw new Error('Total bill amount must be greater than zero.');
+        }
+
+        if (bill.paid_paise > 0 && totalPaise < bill.paid_paise) {
+          throw new Error(`Total amount (₹${(totalPaise / 100).toFixed(2)}) cannot be less than already settled amount (₹${(bill.paid_paise / 100).toFixed(2)}).`);
+        }
+
+        // 1. Delete old splits
+        db.prepare('DELETE FROM expense_splits WHERE bill_id = ?').run(billId);
+
+        // 2. Insert updated splits
+        const insertSplit = db.prepare(`
+          INSERT INTO expense_splits
+          (id, bill_id, category_id, subcategory, account_id, description, amount_paise, tax_paise, project_id)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+
+        const journalLines: Array<{ accountId: string; debitPaise: number; creditPaise: number; memo: string }> = [];
+
+        for (const split of input.splits) {
+          let targetAccountId: string = split.accountId || '';
+          if (!targetAccountId) {
+            const cat = db.prepare('SELECT default_account_id FROM expense_categories WHERE id = ?').get(split.categoryId) as any;
+            targetAccountId = (cat?.default_account_id as string) || 'acc-6100';
+          }
+
+          const splitId = 'split-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7);
+          insertSplit.run(
+            splitId,
+            billId,
+            split.categoryId,
+            split.subcategory || null,
+            targetAccountId,
+            split.description || supplierName,
+            split.amountPaise,
+            split.taxPaise || 0,
+            split.projectId || null
+          );
+
+          journalLines.push({
+            accountId: targetAccountId,
+            debitPaise: split.amountPaise,
+            creditPaise: 0,
+            memo: `Bill ${billNumber} [${supplierName}]: ${split.description}`
+          });
+
+          if (split.taxPaise > 0) {
+            journalLines.push({
+              accountId: 'acc-2020',
+              debitPaise: split.taxPaise,
+              creditPaise: 0,
+              memo: `GST on Bill ${billNumber} [${supplierName}]`
+            });
+          }
+        }
+
+        // Credit Accounts Payable
+        journalLines.push({
+          accountId: 'acc-2010',
+          debitPaise: 0,
+          creditPaise: totalPaise,
+          memo: `AP recognized for Bill ${billNumber} [${supplierName}]`
+        });
+
+        // Update corresponding Journal Entry
+        const origJe = db.prepare(`
+          SELECT id FROM journal_entries
+          WHERE reference_type = 'BILL' AND reference_id = ? AND is_reversed = 0
+        `).get(billId) as any;
+
+        if (origJe) {
+          db.prepare(`
+            UPDATE journal_entries
+            SET entry_date = ?, description = ?
+            WHERE id = ?
+          `).run(billDate, `Bill Recognition: ${billNumber} - ${supplierName}`, origJe.id);
+
+          db.prepare('DELETE FROM journal_lines WHERE journal_entry_id = ?').run(origJe.id);
+
+          const insertLine = db.prepare(`
+            INSERT INTO journal_lines 
+            (id, journal_entry_id, account_id, debit_paise, credit_paise, memo)
+            VALUES (?, ?, ?, ?, ?, ?)
+          `);
+
+          for (const line of journalLines) {
+            const lineId = 'jl-' + Date.now() + '-' + Math.random().toString(36).substring(2, 7);
+            insertLine.run(lineId, origJe.id, line.accountId, line.debitPaise || 0, line.creditPaise || 0, line.memo || null);
+          }
+        }
+      } else {
+        // If splits not modified, update journal entry date and description
+        const origJe = db.prepare(`
+          SELECT id FROM journal_entries
+          WHERE reference_type = 'BILL' AND reference_id = ? AND is_reversed = 0
+        `).get(billId) as any;
+
+        if (origJe) {
+          db.prepare(`
+            UPDATE journal_entries
+            SET entry_date = ?, description = ?
+            WHERE id = ?
+          `).run(billDate, `Bill Recognition: ${billNumber} - ${supplierName}`, origJe.id);
+        }
+      }
+
+      // Update status if total changed
+      let newStatus = bill.status;
+      if (bill.paid_paise >= totalPaise && totalPaise > 0) {
+        newStatus = 'PAID';
+      } else if (bill.paid_paise > 0) {
+        newStatus = 'PARTIALLY_PAID';
+      } else {
+        newStatus = 'UNPAID';
+      }
+
+      // Update bills_and_expenses record
+      db.prepare(`
+        UPDATE bills_and_expenses
+        SET supplier_name = ?, bill_number = ?, bill_date = ?, due_date = ?,
+            notes = ?, is_recurring = ?, recurring_frequency = ?,
+            subtotal_paise = ?, tax_paise = ?, total_paise = ?, status = ?,
+            updated_at = ?
+        WHERE id = ?
+      `).run(
+        supplierName,
+        billNumber,
+        billDate,
+        dueDate,
+        notes,
+        isRecurring,
+        recurringFrequency,
+        subtotalPaise,
+        taxPaise,
+        totalPaise,
+        newStatus,
+        now,
+        billId
+      );
+
+      // Audit Log
+      db.prepare(`
+        INSERT INTO audit_logs 
+        (id, user_id, user_name, user_role, action, entity_type, entity_id, details_json)
+        VALUES (?, ?, ?, 'FINANCE_STAFF', 'UPDATE_BILL', 'BILL', ?, ?)
+      `).run(
+        'aud-' + Date.now(),
+        input.updatedBy,
+        'Finance User',
+        billId,
+        JSON.stringify({
+          billNumber,
+          supplierName,
+          billDate,
+          notes,
+          totalPaise,
+          previousNotes: bill.notes,
+          previousDate: bill.bill_date
+        })
       );
 
       return this.getBillById(billId)!;

@@ -7,6 +7,7 @@ interface ExpenseFormModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  billToEdit?: any | null;
 }
 
 interface SplitItem {
@@ -18,7 +19,7 @@ interface SplitItem {
   projectId: string;
 }
 
-export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({ isOpen, onClose, onSuccess }) => {
+export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({ isOpen, onClose, onSuccess, billToEdit }) => {
   const [supplierName, setSupplierName] = useState('');
   const [billNumber, setBillNumber] = useState('');
   const [billDate, setBillDate] = useState(new Date().toISOString().split('T')[0]);
@@ -43,7 +44,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({ isOpen, onCl
       apiFetch<{ categories: Array<{ id: string; name: string }> }>('/api/categories')
         .then(res => {
           setCategories(res.categories || []);
-          if (res.categories?.length > 0 && !splits[0].categoryId) {
+          if (!billToEdit && res.categories?.length > 0 && !splits[0]?.categoryId) {
             setSplits([{ ...splits[0], categoryId: res.categories[0].id }]);
           }
         })
@@ -52,8 +53,41 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({ isOpen, onCl
       apiFetch<{ projects: Array<{ id: string; name: string }> }>('/api/reinvestment/projects')
         .then(res => setProjects(res.projects || []))
         .catch(console.error);
+
+      if (billToEdit) {
+        setSupplierName(billToEdit.supplierName || '');
+        setBillNumber(billToEdit.billNumber || '');
+        setBillDate(billToEdit.billDate || new Date().toISOString().split('T')[0]);
+        setDueDate(billToEdit.dueDate || new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0]);
+        setNotes(billToEdit.notes || '');
+        setIsRecurring(Boolean(billToEdit.isRecurring));
+        setRecurringFrequency(billToEdit.recurringFrequency || 'MONTHLY');
+        if (billToEdit.splits && billToEdit.splits.length > 0) {
+          setSplits(billToEdit.splits.map((s: any) => ({
+            categoryId: s.categoryId,
+            subcategory: s.subcategory || '',
+            description: s.description || '',
+            amountRupees: (s.amountPaise / 100).toFixed(2),
+            taxRupees: (s.taxPaise / 100).toFixed(2),
+            projectId: s.projectId || ''
+          })));
+        }
+      } else {
+        setSupplierName('');
+        setBillNumber('');
+        setBillDate(new Date().toISOString().split('T')[0]);
+        setDueDate(new Date(Date.now() + 14 * 86400000).toISOString().split('T')[0]);
+        setNotes('');
+        setIsRecurring(false);
+        setRecurringFrequency('MONTHLY');
+        setSplits([
+          { categoryId: '', subcategory: '', description: '', amountRupees: '', taxRupees: '', projectId: '' }
+        ]);
+      }
+      setDuplicateWarning(null);
+      setError(null);
     }
-  }, [isOpen]);
+  }, [isOpen, billToEdit]);
 
   // Check duplicate bills on blur
   const checkDuplicate = async () => {
@@ -122,31 +156,40 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({ isOpen, onCl
 
     try {
       setSubmitting(true);
-      await apiFetch('/api/bills', {
-        method: 'POST',
-        body: JSON.stringify({
-          supplierName,
-          billNumber: billNumber || undefined,
-          billDate,
-          dueDate,
-          notes,
-          isRecurring,
-          recurringFrequency: isRecurring ? recurringFrequency : undefined,
-          splits: splits.map(s => ({
-            categoryId: s.categoryId,
-            subcategory: s.subcategory || undefined,
-            description: s.description || `${supplierName} Expense`,
-            amountPaise: parseINRToPaise(s.amountRupees),
-            taxPaise: parseINRToPaise(s.taxRupees),
-            projectId: s.projectId || undefined
-          }))
-        })
-      });
+      const payload = {
+        supplierName,
+        billNumber: billNumber || undefined,
+        billDate,
+        dueDate,
+        notes,
+        isRecurring,
+        recurringFrequency: isRecurring ? recurringFrequency : undefined,
+        splits: splits.map(s => ({
+          categoryId: s.categoryId,
+          subcategory: s.subcategory || undefined,
+          description: s.description || `${supplierName} Expense`,
+          amountPaise: parseINRToPaise(s.amountRupees),
+          taxPaise: parseINRToPaise(s.taxRupees),
+          projectId: s.projectId || undefined
+        }))
+      };
+
+      if (billToEdit) {
+        await apiFetch(`/api/bills/${billToEdit.id}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload)
+        });
+      } else {
+        await apiFetch('/api/bills', {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+      }
 
       onSuccess();
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Failed to record bill.');
+      setError(err.message || (billToEdit ? 'Failed to update bill.' : 'Failed to record bill.'));
     } finally {
       setSubmitting(false);
     }
@@ -160,8 +203,12 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({ isOpen, onCl
         {/* Header */}
         <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
           <div>
-            <h2 className="text-base font-bold">Record Expense & Supplier Bill</h2>
-            <p className="text-xs text-slate-400">Post balanced double-entry liability & cost recognition</p>
+            <h2 className="text-base font-bold">
+              {billToEdit ? `Edit Expense & Supplier Bill (${billToEdit.billNumber})` : 'Record Expense & Supplier Bill'}
+            </h2>
+            <p className="text-xs text-slate-400">
+              {billToEdit ? 'Modify expense date, mention notes, supplier, or line items' : 'Post balanced double-entry liability & cost recognition'}
+            </p>
           </div>
           <button onClick={onClose} className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800">
             <X className="w-5 h-5" />
@@ -216,7 +263,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({ isOpen, onCl
 
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
-                Bill Date <span className="text-red-500">*</span>
+                Expense Date (When was expense incurred?) <span className="text-red-500">*</span>
               </label>
               <input
                 type="date"
@@ -374,14 +421,17 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({ isOpen, onCl
           {/* Notes & Recurring */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Internal Notes</label>
+              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">
+                Expense Mention / Notes / Remarks
+              </label>
               <textarea
                 rows={2}
-                placeholder="Audit notes, quotation reference, delivery details..."
+                placeholder="Mention specific purpose, project notes, quotation reference, delivery remarks..."
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none"
+                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-sky-500"
               />
+              <span className="text-[10px] text-slate-400 block mt-0.5">Reference mention or memo attached to this expense</span>
             </div>
 
             <div className="flex flex-col justify-center space-y-2">
@@ -423,7 +473,7 @@ export const ExpenseFormModal: React.FC<ExpenseFormModalProps> = ({ isOpen, onCl
               disabled={submitting}
               className="px-5 py-2 text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 rounded-lg shadow-sm transition disabled:opacity-50"
             >
-              {submitting ? 'Recording...' : 'Record Bill & Post to Ledger'}
+              {submitting ? 'Saving...' : (billToEdit ? 'Save Changes & Update Ledger' : 'Record Bill & Post to Ledger')}
             </button>
           </div>
         </form>

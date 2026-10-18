@@ -134,4 +134,47 @@ describe('UpVolt Double-Entry Accounting Core Tests', () => {
     expect(cf.isReconciled).toBe(true);
     expect(cf.openingCashPaise + cf.netChangeInCashPaise).toBe(cf.closingCashPaise);
   });
+
+  it('Allows editing an expense mention and updating expense date while keeping ledger balanced', () => {
+    const testNum = `TEST-EDIT-${Date.now()}`;
+    const bill = BillsService.createBill({
+      billNumber: testNum,
+      supplierName: 'Original Vendor',
+      billDate: '2026-10-01',
+      dueDate: '2026-10-15',
+      notes: 'Initial mention',
+      createdBy: 'usr-staff-1',
+      splits: [
+        {
+          categoryId: 'cat-ship',
+          description: 'Courier express',
+          amountPaise: 100000,
+          taxPaise: 18000
+        }
+      ]
+    });
+
+    expect(bill.notes).toBe('Initial mention');
+    expect(bill.billDate).toBe('2026-10-01');
+
+    // Update expense mention and expense date
+    const updated = BillsService.updateBill(bill.id, {
+      notes: 'Updated prototype delivery mention',
+      billDate: '2026-10-05',
+      supplierName: 'Upgraded Vendor Tech',
+      updatedBy: 'usr-cfo-1'
+    });
+
+    expect(updated.notes).toBe('Updated prototype delivery mention');
+    expect(updated.billDate).toBe('2026-10-05');
+    expect(updated.supplierName).toBe('Upgraded Vendor Tech');
+
+    // Verify journal entry date is synchronized
+    const je = db.prepare(`SELECT entry_date FROM journal_entries WHERE reference_type = 'BILL' AND reference_id = ?`).get(bill.id) as any;
+    expect(je.entry_date).toBe('2026-10-05');
+
+    // Verify trial balance is still balanced
+    const tb = LedgerService.getTrialBalance();
+    expect(tb.isBalanced).toBe(true);
+  });
 });
