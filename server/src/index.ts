@@ -84,7 +84,7 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
 
 // Start Server if not imported by test runner
 if (process.env.NODE_ENV !== 'test') {
-  app.listen(PORT, () => {
+  app.listen(Number(PORT), '0.0.0.0', () => {
     console.log(`=======================================================`);
     console.log(`  UpVolt CFO Portal Server running on http://localhost:${PORT}`);
     console.log(`  Environment: ${process.env.NODE_ENV || 'development'}`);
