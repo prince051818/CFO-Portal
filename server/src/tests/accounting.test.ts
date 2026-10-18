@@ -177,4 +177,46 @@ describe('UpVolt Double-Entry Accounting Core Tests', () => {
     const tb = LedgerService.getTrialBalance();
     expect(tb.isBalanced).toBe(true);
   });
+
+  it('Permanently deletes a bill and removes its double-entry journal entry while preserving ledger balance', () => {
+    const testNum = `TEST-DEL-${Date.now()}`;
+    const bill = BillsService.createBill({
+      billNumber: testNum,
+      supplierName: 'Temporary Vendor',
+      billDate: '2026-10-02',
+      dueDate: '2026-10-16',
+      notes: 'Record to be deleted',
+      createdBy: 'usr-staff-1',
+      splits: [
+        {
+          categoryId: 'cat-ship',
+          description: 'Courier test',
+          amountPaise: 50000,
+          taxPaise: 9000
+        }
+      ]
+    });
+
+    expect(bill).toBeDefined();
+
+    // Verify journal entry exists before deletion
+    const jeBefore = db.prepare(`SELECT id FROM journal_entries WHERE reference_type = 'BILL' AND reference_id = ?`).get(bill.id);
+    expect(jeBefore).toBeDefined();
+
+    // Delete bill
+    const res = BillsService.deleteBill(bill.id, 'usr-cfo-1', true);
+    expect(res.success).toBe(true);
+
+    // Verify bill is gone from db
+    const billAfter = db.prepare('SELECT id FROM bills_and_expenses WHERE id = ?').get(bill.id);
+    expect(billAfter).toBeUndefined();
+
+    // Verify journal entry and lines are deleted
+    const jeAfter = db.prepare(`SELECT id FROM journal_entries WHERE reference_type = 'BILL' AND reference_id = ?`).get(bill.id);
+    expect(jeAfter).toBeUndefined();
+
+    // Verify trial balance is still balanced
+    const tb = LedgerService.getTrialBalance();
+    expect(tb.isBalanced).toBe(true);
+  });
 });

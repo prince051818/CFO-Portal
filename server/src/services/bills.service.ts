@@ -477,6 +477,77 @@ export class BillsService {
   }
 
   /**
+   * Permanently deletes a bill, its splits, and its journal entry.
+   * If cascadePayments is true, any linked payment settlements are safely unlinked and reversed.
+   */
+  public static deleteBill(billId: string, deletedBy: string, cascadePayments: boolean = true): { success: boolean; message: string } {
+    return runInTransaction(() => {
+      const bill = db.prepare('SELECT * FROM bills_and_expenses WHERE id = ?').get(billId) as any;
+      if (!bill) throw new Error(`Bill ${billId} not found.`);
+
+      // Check if settled
+      if (bill.paid_paise > 0) {
+        if (!cascadePayments) {
+          throw new Error(`Bill ${bill.bill_number} has ₹${(bill.paid_paise / 100).toFixed(2)} in linked payments. Enable cascade delete to remove the bill and its associated payment settlements.`);
+        }
+
+        // Find all payment allocations for this bill
+        const allocs = db.prepare('SELECT payment_id, amount_paise FROM payment_allocations WHERE bill_id = ?').all(billId) as any[];
+        for (const alloc of allocs) {
+          const payment = db.prepare('SELECT * FROM payments WHERE id = ?').get(alloc.payment_id) as any;
+          if (payment) {
+            // Restore bank account balance
+            db.prepare('UPDATE bank_accounts SET current_balance_paise = current_balance_paise + ? WHERE id = ?')
+              .run(alloc.amount_paise, payment.bank_account_id);
+
+            // Delete payment journal entry
+            const pJe = db.prepare("SELECT id FROM journal_entries WHERE reference_type = 'PAYMENT' AND reference_id = ?").get(payment.id) as any;
+            if (pJe) {
+              db.prepare('DELETE FROM journal_lines WHERE journal_entry_id = ?').run(pJe.id);
+              db.prepare('DELETE FROM journal_entries WHERE id = ?').run(pJe.id);
+            }
+
+            // Delete payment allocations and payment
+            db.prepare('DELETE FROM payment_allocations WHERE payment_id = ?').run(payment.id);
+            db.prepare('DELETE FROM payments WHERE id = ?').run(payment.id);
+          }
+        }
+      }
+
+      // Delete associated bill journal entry and lines
+      const bJe = db.prepare("SELECT id FROM journal_entries WHERE reference_type = 'BILL' AND reference_id = ?").get(billId) as any;
+      if (bJe) {
+        db.prepare('DELETE FROM journal_lines WHERE journal_entry_id = ?').run(bJe.id);
+        db.prepare('DELETE FROM journal_entries WHERE id = ?').run(bJe.id);
+      }
+
+      // Delete attachments
+      db.prepare("DELETE FROM attachments WHERE entity_type = 'BILL' AND entity_id = ?").run(billId);
+
+      // Delete expense splits
+      db.prepare('DELETE FROM expense_splits WHERE bill_id = ?').run(billId);
+
+      // Delete the bill record
+      db.prepare('DELETE FROM bills_and_expenses WHERE id = ?').run(billId);
+
+      // Audit log
+      db.prepare(`
+        INSERT INTO audit_logs 
+        (id, user_id, user_name, user_role, action, entity_type, entity_id, details_json)
+        VALUES (?, ?, ?, 'FINANCE_STAFF', 'DELETE_BILL', 'BILL', ?, ?)
+      `).run(
+        'aud-' + Date.now(),
+        deletedBy,
+        'Authorized User',
+        billId,
+        JSON.stringify({ billNumber: bill.bill_number, supplier: bill.supplier_name, totalPaise: bill.total_paise, cascaded: cascadePayments })
+      );
+
+      return { success: true, message: `Bill ${bill.bill_number} (${bill.supplier_name}) and its ledger records were permanently deleted.` };
+    });
+  }
+
+  /**
    * Fetches a single bill with splits and payment history
    */
   public static getBillById(billId: string): BillAndExpense | null {

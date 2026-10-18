@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Settings as SettingsIcon, Save, ShieldAlert, CheckCircle, RefreshCw } from 'lucide-react';
+import { Settings as SettingsIcon, Save, ShieldAlert, CheckCircle, RefreshCw, Trash2, AlertTriangle, RotateCcw, Database } from 'lucide-react';
 import { apiFetch, getActiveRole } from '../api/client';
 
 export const SettingsPage: React.FC = () => {
@@ -8,8 +8,46 @@ export const SettingsPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  // Demo Data Reset State
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [resetBalances, setResetBalances] = useState(true);
+  const [reseeding, setReseeding] = useState(false);
+  const [wipeConfirmText, setWipeConfirmText] = useState('');
+
   const userRole = getActiveRole();
   const isCFO = userRole === 'CFO_ADMIN';
+  const canManageData = userRole === 'CFO_ADMIN' || userRole === 'FOUNDER_MANAGEMENT';
+
+  const handleClearDemoData = async () => {
+    try {
+      setClearing(true);
+      const res = await apiFetch<any>('/api/database/clear-data', {
+        method: 'POST',
+        body: JSON.stringify({ resetBankBalances: resetBalances })
+      });
+      setConfirmClearOpen(false);
+      setSuccessMsg(res.message || 'All demo transactions have been deleted.');
+      setTimeout(() => window.location.reload(), 1500);
+    } catch (err: any) {
+      alert(err.message || 'Failed to clear demo data');
+    } finally {
+      setClearing(false);
+    }
+  };
+
+  const handleReseedDemoData = async () => {
+    try {
+      setReseeding(true);
+      const res = await apiFetch<any>('/api/database/reseed-demo', { method: 'POST' });
+      setSuccessMsg(res.message || 'Demo records re-seeded.');
+      setTimeout(() => window.location.reload(), 1500);
+    } catch (err: any) {
+      alert(err.message || 'Failed to reseed demo data');
+    } finally {
+      setReseeding(false);
+    }
+  };
 
   const fetchSettings = async () => {
     try {
@@ -187,6 +225,108 @@ export const SettingsPage: React.FC = () => {
           </div>
         )}
       </form>
+
+      {/* Demo Data & Operations Reset Card */}
+      <div className="bg-white rounded-xl border border-rose-200 shadow-sm overflow-hidden p-6 space-y-4">
+        <div className="flex items-start justify-between">
+          <div className="space-y-1">
+            <h3 className="text-sm font-bold text-rose-950 flex items-center gap-2">
+              <Trash2 className="w-4 h-4 text-rose-600" />
+              <span>Demo Data & Environment Reset</span>
+            </h3>
+            <p className="text-xs text-slate-500">
+              The portal is currently populated with sample demo bills, supplier disbursements, and orders. Clear them when you are ready to record live UpVolt business data.
+            </p>
+          </div>
+        </div>
+
+        <div className="p-4 bg-rose-50/70 border border-rose-100 rounded-xl space-y-2">
+          <div className="text-xs font-semibold text-rose-900 flex items-center gap-1.5">
+            <AlertTriangle className="w-4 h-4 text-rose-600" />
+            <span>Permanent Operational Reset</span>
+          </div>
+          <p className="text-[11px] text-rose-800 leading-relaxed">
+            Clearing demo data permanently purges all sample bills, expense splits, payments, sales orders, internal transfers, and journal entries. Your <strong>Chart of Accounts</strong>, <strong>Expense Categories</strong>, <strong>User Roles</strong>, and <strong>Company Settings</strong> will be preserved.
+          </p>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
+          <div className="text-xs text-slate-500">
+            Authorization: <strong>CFO Admin</strong> or <strong>Founder Management</strong>
+          </div>
+
+          <div className="flex items-center gap-3">
+            {canManageData && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleReseedDemoData}
+                  disabled={reseeding}
+                  className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition disabled:opacity-50"
+                  title="Restore demo records for training and demonstration"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-slate-600" />
+                  <span>{reseeding ? 'Re-seeding...' : 'Re-seed Demo Data'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearOpen(true)}
+                  className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg shadow-sm transition"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Wipe All Demo Transactions</span>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Confirmation Modal */}
+      {confirmClearOpen && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden p-6 space-y-4 text-xs">
+            <div className="w-10 h-10 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mb-1">
+              <Trash2 className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-slate-900">Clear All Demo Data?</h3>
+              <p className="text-slate-600 text-xs mt-1 leading-relaxed">
+                This will wipe all demo bills, payments, journal entries, and sales records so you can start recording UpVolt's live financial data with a 100% clean general ledger.
+              </p>
+            </div>
+
+            <label className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer p-3 bg-slate-50 border border-slate-200 rounded-lg">
+              <input
+                type="checkbox"
+                checked={resetBalances}
+                onChange={(e) => setResetBalances(e.target.checked)}
+                className="rounded text-rose-600 focus:ring-rose-500"
+              />
+              <span>Reset bank account current balances to opening balances</span>
+            </label>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setConfirmClearOpen(false)}
+                className="px-4 py-2 rounded-lg text-slate-600 hover:bg-slate-100 font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleClearDemoData}
+                disabled={clearing}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-lg shadow-sm transition disabled:opacity-50"
+              >
+                {clearing ? 'Clearing Demo Data...' : 'Yes, Wipe All Demo Data'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

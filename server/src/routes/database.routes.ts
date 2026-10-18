@@ -91,4 +91,25 @@ router.get('/schema-sql', (_req: AuthenticatedRequest, res: Response) => {
   }
 });
 
+// Clear all transactional demo data (CFO or Founder only)
+router.post('/clear-data', requireRole(['CFO_ADMIN', 'FOUNDER_MANAGEMENT']), (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const resetBankBalances = req.body?.resetBankBalances !== false;
+    const result = DatabaseService.clearAllData({ resetBankBalances });
+    res.json(result);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Re-seed demo data for testing (CFO or Founder only)
+router.post('/reseed-demo', requireRole(['CFO_ADMIN', 'FOUNDER_MANAGEMENT']), (_req: AuthenticatedRequest, res: Response) => {
+  try {
+    const result = DatabaseService.reseedDemoData();
+    res.json(result);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 export default router;

@@ -104,4 +104,15 @@ router.post('/:id/reverse', requireRole(['CFO_ADMIN', 'FOUNDER_MANAGEMENT']), (r
   }
 });
 
+// Delete bill permanently (with optional cascade of linked payments)
+router.delete('/:id', preventReadOnlyMutations, (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const cascade = req.query.cascade !== 'false';
+    const result = BillsService.deleteBill(String(req.params.id), req.user?.id || 'system', cascade);
+    res.json(result);
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 export default router;

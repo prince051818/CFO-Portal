@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { db, runInTransaction } from '../db';
+import { seedDemoData } from '../db/seed';
 
 export interface TableInfo {
   name: string;
@@ -143,5 +144,74 @@ export class DatabaseService {
 
     // Close connections or copy safely
     fs.copyFileSync(backupFilePath, this.dbPath);
+  }
+
+  /**
+   * Clears all transactional demo records (bills, payments, orders, ledger entries)
+   * while preserving chart of accounts, users, and core company configuration.
+   */
+  public static clearAllData(options?: { resetBankBalances?: boolean }): { cleared: boolean; message: string } {
+    return runInTransaction(() => {
+      // 1. Delete all attachments
+      db.prepare("DELETE FROM attachments").run();
+
+      // 2. Delete all payment allocations and payments
+      db.prepare("DELETE FROM payment_allocations").run();
+      db.prepare("DELETE FROM payments").run();
+
+      // 3. Delete expense splits and bills
+      db.prepare("DELETE FROM expense_splits").run();
+      db.prepare("DELETE FROM bills_and_expenses").run();
+
+      // 4. Delete reinvestment spend links
+      db.prepare("DELETE FROM reinvestment_spending_links").run();
+
+      // 5. Delete sales orders and import batches
+      db.prepare("DELETE FROM sales_orders").run();
+      db.prepare("DELETE FROM import_batches").run();
+
+      // 6. Delete internal transfers
+      db.prepare("DELETE FROM internal_transfers").run();
+
+      // 7. Delete journal lines and journal entries
+      db.prepare("DELETE FROM journal_lines").run();
+      db.prepare("DELETE FROM journal_entries").run();
+
+      // 8. Delete budgets
+      db.prepare("DELETE FROM budgets").run();
+
+      // 9. Reset bank balances to opening balances if requested
+      if (options?.resetBankBalances !== false) {
+        db.prepare("UPDATE bank_accounts SET current_balance_paise = opening_balance_paise").run();
+      }
+
+      // 10. Audit log
+      db.prepare(`
+        INSERT INTO audit_logs 
+        (id, user_id, user_name, user_role, action, entity_type, entity_id, details_json)
+        VALUES (?, ?, ?, 'CFO_ADMIN', 'CLEAR_DATA', 'DATABASE', 'ALL', ?)
+      `).run(
+        'aud-' + Date.now(),
+        'system',
+        'Administrator',
+        JSON.stringify({ reason: 'Demo data cleared by user', timestamp: new Date().toISOString() })
+      );
+
+      return {
+        cleared: true,
+        message: 'All demo expenses, bills, payments, sales orders, journal entries, and transactions have been successfully cleared. The portal is now in a clean state ready for production data.'
+      };
+    });
+  }
+
+  /**
+   * Re-seeds demo records for testing
+   */
+  public static reseedDemoData(): { seeded: boolean; message: string } {
+    seedDemoData();
+    return {
+      seeded: true,
+      message: 'Demo records successfully re-seeded.'
+    };
   }
 }
